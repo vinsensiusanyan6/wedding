@@ -8706,3 +8706,51 @@ footer {
         margin: 6px 0 !important;
     }
 }
+
+
+
+/* =========================================================
+   PERFORMANCE OVERRIDES  (paling bawah supaya menimpa aturan lain)
+========================================================= */
+
+/* Background global: blur layar penuh + fixed sangat berat saat scroll */
+.page-bg {
+    filter: none !important;
+    transform: none !important;
+}
+
+/* Foto background section menunggu sampai dekat layar */
+.lazybg:not(.bg-ready) {
+    background-image: none !important;
+}
+
+/* Animasi berhenti untuk section yang jauh dari layar (class dari script.js) */
+.section-hidden *,
+.section-hidden::before,
+.section-hidden::after {
+    animation-play-state: paused !important;
+}
+
+/* HP: buang backdrop-filter (blur kaca) - penyebab utama lag di Android.
+   html:not(#perf) menaikkan prioritas supaya menimpa aturan !important lama. */
+@media (max-width: 768px) {
+
+    html:not(#perf) *,
+    html:not(#perf) *::before,
+    html:not(#perf) *::after {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    /* Gelembung ucapan: tanpa blur, diganti warna sedikit lebih pekat */
+    html:not(#perf) .rsvp .rsvp-wish-stage .rsvp-floating-wish,
+    html:not(#perf) .rsvp-floating-wish {
+        background: linear-gradient(
+            160deg,
+            rgba(150, 132, 126, .86) 0%,
+            rgba(78, 62, 57, .90) 100%
+        ) !important;
+
+        box-shadow: 0 4px 10px rgba(0, 0, 0, .18) !important;
+    }
+}
