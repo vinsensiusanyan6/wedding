@@ -33,7 +33,7 @@
 
 const CONFIG = {
 
-    weddingDate: '2026-12-29T09:00:00+07:00',
+    weddingDate: '2026-12-28T10:00:00+07:00',
 
     /* =====================================================
        GOOGLE FORM
@@ -107,12 +107,16 @@ const CONFIG = {
 
         event2: [
             'assets/images/21.webp',
-            'assets/images/22.webpg',
+            'assets/images/22.webp',
             'assets/images/23.webp',
             'assets/images/24.webp'
         ]
     }
 };
+
+
+/* Batas jumlah gelembung ucapan (yang paling baru dipertahankan) */
+const WISH_LIMIT = window.matchMedia('(max-width: 768px)').matches ? 30 : 80;
 
 
 /* =========================================================
@@ -202,50 +206,43 @@ function guest() {
    GENERIC SLIDESHOW
 ========================================================= */
 
-function makeSlides(
-    element,
-    urls,
-    className,
-    interval
-) {
+function makeSlides(element, urls, className, interval) {
 
     if (!element || !urls?.length) return;
 
     element.innerHTML = urls
-        .map(url => `
-            <div
-                class="${className}"
-                style="background-image:url('${url}')">
-            </div>
-        `)
+        .map(url => `<div class="${className}" data-bg="${url}"></div>`)
         .join('');
 
-    const slideItems =
-        [...element.children];
+    const items = [...element.children];
 
-    if (!slideItems.length) return;
+    /* Hanya foto aktif + foto berikutnya yang diunduh,
+       sisanya menunggu giliran (hemat data & lebih cepat) */
+    const load = index => {
+        const el = items[index % items.length];
+        if (el && !el.style.backgroundImage) {
+            el.style.backgroundImage = `url('${el.dataset.bg}')`;
+        }
+    };
 
-    let currentIndex = 0;
+    load(0);
+    items[0].classList.add('active');
 
-    slideItems[0]
-        .classList.add('active');
+    if (items.length < 2) return;
+
+    setTimeout(() => load(1), 800);
+
+    let current = 0;
 
     setInterval(() => {
 
-        slideItems[currentIndex]
-            .classList.remove('active');
+        items[current].classList.remove('active');
 
-        currentIndex++;
+        current = (current + 1) % items.length;
 
-        if (
-            currentIndex >=
-            slideItems.length
-        ) {
-            currentIndex = 0;
-        }
-
-        slideItems[currentIndex]
-            .classList.add('active');
+        load(current);
+        items[current].classList.add('active');
+        load(current + 1);
 
     }, interval);
 }
@@ -634,26 +631,10 @@ function openInvitation() {
                 .remove('locked');
 
 
-            /* Musik setelah klik user */
+            /* Musik: klik tombol = izin dari browser untuk memutar suara */
 
-            if (music) {
-
-                try {
-
-                    await music.play();
-
-                    musicBtn
-                        ?.classList
-                        .add('playing');
-
-                } catch (error) {
-
-                    console.log(
-                        'Musik belum bisa diputar:',
-                        error
-                    );
-
-                }
+            if (window.__startMusic) {
+                window.__startMusic(true);
             }
 
 
@@ -685,59 +666,111 @@ function openInvitation() {
 
 function music() {
 
-    const musicElement =
-        $('#music');
+    const audio = $('#music');
+    const button = $('#musicBtn');
 
-    const musicButton =
-        $('#musicBtn');
+    if (!audio) return;
 
-    if (!musicElement) return;
+    audio.volume = 0.7;
+    audio.loop = true;
 
+    let wantPlay = true;      // false kalau tamu sengaja mematikan musik
+    let resumeAfterHidden = false;
 
-    musicElement.volume = 0.7;
+    const events = ['pointerdown', 'touchend', 'click', 'keydown'];
 
-
-    /* Tombol musik */
-
-    if (musicButton) {
-
-        musicButton.onclick =
-            async () => {
-
-                try {
-
-                    if (
-                        musicElement.paused
-                    ) {
-
-                        await musicElement
-                            .play();
-
-                        musicButton
-                            .classList
-                            .add('playing');
-
-                    } else {
-
-                        musicElement.pause();
-
-                        musicButton
-                            .classList
-                            .remove(
-                                'playing'
-                            );
-                    }
-
-                } catch {
-
-                    toast(
-                        'Musik belum dapat diputar.'
-                    );
-
-                }
-
-            };
+    function syncUI() {
+        button?.classList.toggle('playing', !audio.paused);
     }
+
+    audio.addEventListener('play', syncUI);
+    audio.addEventListener('pause', syncUI);
+
+    function removeUnlock() {
+        events.forEach(name =>
+            document.removeEventListener(name, unlock, true));
+    }
+
+    /* Harus dipanggil LANGSUNG dari event interaksi (syarat iOS/Chrome) */
+    function start(force) {
+
+        if (force) wantPlay = true;
+
+        if (!wantPlay) return Promise.resolve(false);
+
+        if (!audio.paused) {
+            removeUnlock();
+            return Promise.resolve(true);
+        }
+
+        let attempt;
+
+        try {
+            attempt = audio.play();
+        } catch (error) {
+            return Promise.resolve(false);
+        }
+
+        return Promise.resolve(attempt)
+            .then(() => {
+                removeUnlock();
+                return true;
+            })
+            .catch(() => false);
+    }
+
+    window.__startMusic = start;
+
+    /* Browser memblokir suara tanpa interaksi, jadi musik dimulai
+       pada sentuhan/klik pertama di bagian mana pun halaman */
+    function unlock(event) {
+
+        if (event.target?.closest?.('#musicBtn')) return;
+
+        start();
+    }
+
+    events.forEach(name =>
+        document.addEventListener(name, unlock, true));
+
+    /* 1. Coba langsung (berhasil di browser yang mengizinkan autoplay) */
+    start();
+
+    /* 2. Tombol musik */
+    if (button) {
+
+        button.onclick = () => {
+
+            if (audio.paused) {
+
+                start(true).then(ok => {
+                    if (!ok) toast('Musik belum dapat diputar.');
+                });
+
+            } else {
+
+                wantPlay = false;
+                audio.pause();
+            }
+        };
+    }
+
+    /* 3. Jeda saat pindah tab/aplikasi, lanjut saat kembali */
+    document.addEventListener('visibilitychange', () => {
+
+        if (document.hidden) {
+
+            if (!audio.paused) {
+                resumeAfterHidden = true;
+                audio.pause();
+            }
+
+        } else if (resumeAfterHidden && wantPlay) {
+
+            resumeAfterHidden = false;
+            audio.play().catch(() => {});
+        }
+    });
 }
 
 
@@ -1241,7 +1274,7 @@ async function loadWishes() {
            BUAT CARD SATU PER SATU
         ================================================= */
 
-        wishes.forEach(
+        wishes.slice(-WISH_LIMIT).forEach(
             (wish, index) => {
 
                 setTimeout(() => {
@@ -1483,7 +1516,7 @@ function showWishOnBackground(
     /* Batas jumlah gelembung. 0 = tampilkan SEMUA ucapan.
        Kalau HP terasa berat, isi angka, mis. 40
        (yang paling lama dihapus lebih dulu). */
-    const MAX_WISHES = 0;
+    const MAX_WISHES = WISH_LIMIT;
 
     if (MAX_WISHES > 0) {
         while (stage.children.length > MAX_WISHES) {
@@ -1942,6 +1975,8 @@ function homePhotoSlideshow() {
             homeSlides.length;
 
 
+        homeSlides[nextIndex].classList.add('bg-ready');
+
         const url =
             getImageUrl(
                 homeSlides[
@@ -2041,6 +2076,11 @@ window.addEventListener(
         guest();
 
 
+        /* Background foto dimuat saat section mendekati layar */
+
+        lazyBackgrounds();
+
+
         /* Slideshow */
 
         slides();
@@ -2081,7 +2121,7 @@ window.addEventListener(
          * Ambil semua ucapan dari Google Sheet
          */
 
-        loadWishes();
+        lazyLoadWishes();
 
 
         /* Home slideshow */
@@ -2322,7 +2362,7 @@ window.addEventListener(
 
     const sections =
         document.querySelectorAll(
-            '.closing, .wedding-event, .rsvp'
+            '.closing, .wedding-event, .rsvp, .quote, .gallery, .gift, .couple'
         );
 
 
@@ -2438,3 +2478,80 @@ window.addEventListener(
     }
 
 })();
+
+
+
+/* =========================================================
+   LAZY BACKGROUND
+   Foto background section dimuat saat section sudah dekat
+========================================================= */
+
+function lazyBackgrounds() {
+
+    const targets = $$('.lazybg');
+
+    if (!targets.length) return;
+
+    const ready = el => el.classList.add('bg-ready');
+
+    if (!('IntersectionObserver' in window)) {
+        targets.forEach(ready);
+        return;
+    }
+
+    const groups = new Map();
+
+    targets.forEach(el => {
+
+        const section = el.closest('section') || el.parentElement;
+
+        if (!groups.has(section)) groups.set(section, []);
+
+        groups.get(section).push(el);
+    });
+
+    const observer = new IntersectionObserver(entries => {
+
+        entries.forEach(entry => {
+
+            if (!entry.isIntersecting) return;
+
+            (groups.get(entry.target) || []).forEach(ready);
+
+            observer.unobserve(entry.target);
+        });
+
+    }, { rootMargin: '1200px 0px' });
+
+    groups.forEach((_, section) => observer.observe(section));
+}
+
+
+/* =========================================================
+   LAZY LOAD UCAPAN
+   Baca Google Sheet hanya saat bagian ucapan mendekati layar
+========================================================= */
+
+function lazyLoadWishes() {
+
+    const section = document.querySelector('.rsvp');
+
+    if (!section || !('IntersectionObserver' in window)) {
+        loadWishes();
+        return;
+    }
+
+    let done = false;
+
+    const observer = new IntersectionObserver(entries => {
+
+        if (done || !entries.some(e => e.isIntersecting)) return;
+
+        done = true;
+        observer.disconnect();
+        loadWishes();
+
+    }, { rootMargin: '800px 0px' });
+
+    observer.observe(section);
+}
