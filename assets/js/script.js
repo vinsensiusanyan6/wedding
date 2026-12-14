@@ -2555,3 +2555,95 @@ function lazyLoadWishes() {
 
     observer.observe(section);
 }
+
+/* =========================================================
+   DROPDOWN FORM UCAPAN (tampilan sama di laptop & HP)
+   <select> asli tetap ada, jadi pengiriman ke Google Form tidak berubah
+========================================================= */
+(function () {
+
+  function init() {
+    const form = document.getElementById('rsvpForm');
+    if (!form) return;
+    const closers = [];
+
+    form.querySelectorAll('select').forEach(select => {
+      const wrap = document.createElement('span');
+      wrap.className = 'dd';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'dd-toggle';
+      toggle.setAttribute('aria-haspopup', 'listbox');
+      const list = document.createElement('span');
+      list.className = 'dd-list';
+      list.setAttribute('role', 'listbox');
+
+      const setOpen = open => {
+        list.hidden = !open;
+        toggle.setAttribute('aria-expanded', open);
+      };
+      const sync = () => {
+        toggle.textContent = select.options[select.selectedIndex].text;
+        Array.from(list.children).forEach((item, i) =>
+          item.setAttribute('aria-selected', i === select.selectedIndex));
+      };
+
+      Array.from(select.options).forEach((option, i) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.setAttribute('role', 'option');
+        item.textContent = option.text;
+        item.addEventListener('click', e => {
+          e.preventDefault();
+          select.selectedIndex = i;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          sync();
+          setOpen(false);
+          toggle.focus();
+        });
+        list.appendChild(item);
+      });
+
+      toggle.addEventListener('click', () => {
+        const open = list.hidden;
+        closers.forEach(close => close());
+        setOpen(open);
+      });
+      wrap.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { setOpen(false); toggle.focus(); }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          setOpen(true);
+          const items = Array.from(list.children);
+          const step = e.key === 'ArrowDown' ? 1 : -1;
+          const at = items.indexOf(document.activeElement);
+          const next = at < 0 ? select.selectedIndex : (at + step + items.length) % items.length;
+          items[next].focus();
+        }
+      });
+      wrap.addEventListener('focusout', e => {
+        if (e.relatedTarget && !wrap.contains(e.relatedTarget)) setOpen(false);
+      });
+
+      closers.push(() => setOpen(false));
+      wrap.append(toggle, list);
+      select.before(wrap);
+      select.hidden = true;
+      select.style.display = 'none';
+      form.addEventListener('reset', () => setTimeout(sync));
+      setOpen(false);
+      sync();
+    });
+
+    document.addEventListener('click', e => {
+      if (!e.target.closest('#rsvpForm .dd')) closers.forEach(close => close());
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+})();
