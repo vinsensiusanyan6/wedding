@@ -52,3 +52,77 @@
   }
 
 })();
+
+/* Klik foto galeri untuk membukanya besar.
+   Tutup: tombol ×, tap area gelap, atau Esc. Geser / panah untuk pindah foto. */
+(function () {
+
+  function init() {
+    const imgs = Array.from(document.querySelectorAll('.gallery-grid img'));
+    if (!imgs.length || !window.HTMLDialogElement) return;
+
+    const box = document.createElement('dialog');
+    box.className = 'lightbox';
+    box.innerHTML =
+      '<img alt="">' +
+      '<button type="button" class="lb-close" aria-label="Tutup">×</button>' +
+      '<button type="button" class="lb-prev" aria-label="Foto sebelumnya">‹</button>' +
+      '<button type="button" class="lb-next" aria-label="Foto berikutnya">›</button>';
+    document.body.appendChild(box);
+
+    const big = box.querySelector('img');
+    let index = 0;
+
+    function show(i) {
+      index = (i + imgs.length) % imgs.length;
+      big.src = imgs[index].currentSrc || imgs[index].src;
+      big.alt = imgs[index].alt;
+    }
+
+    imgs.forEach((img, i) => {
+      const frame = img.closest('figure') || img;
+      const open = () => {
+        show(i);
+        box.showModal();
+        document.documentElement.style.overflow = 'hidden';
+      };
+      frame.style.cursor = 'pointer';
+      frame.tabIndex = 0;
+      frame.addEventListener('click', open);
+      frame.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); open(); }
+      });
+    });
+
+    box.addEventListener('click', e => {
+      if (e.target.closest('.lb-prev')) show(index - 1);
+      else if (e.target.closest('.lb-next')) show(index + 1);
+      else if (e.target !== big) box.close();
+    });
+    box.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft') show(index - 1);
+      if (e.key === 'ArrowRight') show(index + 1);
+    });
+    box.addEventListener('close', () => {
+      document.documentElement.style.overflow = '';
+    });
+
+    let startX = null;
+    box.addEventListener('touchstart', e => {
+      startX = e.touches.length === 1 ? e.touches[0].clientX : null;
+    }, { passive: true });
+    box.addEventListener('touchend', e => {
+      if (startX === null) return;
+      const dx = e.changedTouches[0].clientX - startX;
+      if (Math.abs(dx) > 50) show(index + (dx < 0 ? 1 : -1));
+      startX = null;
+    }, { passive: true });
+  }
+
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+})();
